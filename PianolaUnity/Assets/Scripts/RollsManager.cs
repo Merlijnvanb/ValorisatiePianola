@@ -21,8 +21,7 @@ public class RollsManager : MonoBehaviour
     public float Width;
     public float Height;
     public float NavigateDuration;
-    public RollData[] StartRolls;
-    
+
     
     private static readonly int2 Up = new int2(0, 1);
     private static readonly int2 Down = new int2(0, -1);
@@ -76,8 +75,8 @@ public class RollsManager : MonoBehaviour
         
         rolls = new Roll[Rows, Columns];
 
-        // Recordings made earlier (see RollRecorder) go after the start rolls.
-        var allRolls = new List<RollData>(StartRolls);
+        // The rolls in the library folder (see RollLibrary), then recordings made earlier (see RollRecorder).
+        var allRolls = RollLibrary.LoadAll();
         allRolls.AddRange(RecordedRolls.LoadAll());
         foreach (var data in allRolls)
         {

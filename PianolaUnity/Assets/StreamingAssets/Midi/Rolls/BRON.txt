@@ -1,0 +1,9 @@
+Rollen in deze map komen uit SUPRA, de Stanford University Piano Roll Archive:
+https://github.com/pianoroll/SUPRA (map welte-red/midi-raw), "raw" MIDI: elke perforatie van de rol als noot.
+
+Licentie: CC BY-NC-SA 4.0 (niet-commercieel, naamsvermelding, gelijk delen).
+Naamsvermelding: Zhengshan (Kitty) Shi en Craig Stuart Sapp, Stanford University Libraries.
+Bron om te citeren: Shi, Sapp, Arul, McBride, Smith, "SUPRA: Digitizing the Stanford University Piano Roll Archive", ISMIR 2019, pp. 517-523.
+
+Elk bestand heet naar zijn DRUID (Stanford-catalogusnummer); titel, componist en pianist staan in het bestand zelf.
+Nieuwe rollen: zet het .mid-bestand in deze map, dan staat het vanzelf in de kast.

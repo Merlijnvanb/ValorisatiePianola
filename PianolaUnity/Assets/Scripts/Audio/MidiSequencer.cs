@@ -23,7 +23,16 @@ public class MidiSequencer : MonoBehaviour
     [Range(0.05f, 1f)]
     public float Lookahead = 0.2f;
 
+    [Header("Roll")]
+    [Tooltip("Play what the holes in the Welte roll say, as the tracker bar reads them, instead of the MIDI file directly")]
+    public bool PlayThroughRoll = true;
+    [Tooltip("Seconds from a hole reaching the tracker bar to the hammer hitting the string (pouch, valve, striker). Placeholder until measured.")]
+    [Range(0f, 0.3f)]
+    public float StrikeDelay = 0.05f;
+
     public bool IsPlaying => playing;
+    // The loaded file as a Welte roll; SongTime is on the same clock as Roll.PaperAt.
+    public WelteRoll Roll { get; private set; }
     public double Length { get; private set; }
     // Song position (seconds) of what is being rendered right now. Use this to sync visuals.
     public double SongTime => playing ? Math.Max(0, SampleToTime(Player.CurrentSample)) : stoppedTime;
@@ -73,6 +82,61 @@ public class MidiSequencer : MonoBehaviour
 
         MidiPath = midiPath;
         var file = MidiFile.Read(Path.Combine(Application.streamingAssetsPath, midiPath));
+        Roll = WelteRoll.FromMidi(file, Path.GetFileNameWithoutExtension(midiPath), StrikeDelay);
+        var loaded = PlayThroughRoll ? EventsFromRoll(Roll) : EventsFromMidi(file);
+
+        // Stable sort; at equal times release before striking so repeated notes re-trigger.
+        events = loaded.OrderBy(e => e.Time).ThenBy(e => e.Type == SequencedEventType.NoteOff ? 0 : 1).ToList();
+        Length = events.Count > 0 ? events[events.Count - 1].Time : 0;
+        stoppedTime = 0;
+    }
+
+    // The tracker bar reading the roll: a hole sounds StrikeDelay after it reaches the bar, and the
+    // pedal punches switch the pedals the same way. With expression holes (raw SUPRA rolls, and other
+    // MIDI after the encoder) they set how hard each note strikes (PneumaticModel); expressive SUPRA
+    // rolls bring their own loudness.
+    List<SequencedEvent> EventsFromRoll(WelteRoll roll)
+    {
+        var result = new List<SequencedEvent>();
+        var expressed = roll.HasExpressionHoles ? PneumaticModel.ComputeStrikeVelocities(roll, StrikeDelay) : null;
+
+        void Add(double time, SequencedEventType type, int a, int b) =>
+            result.Add(new SequencedEvent { Time = Math.Max(0, time), Type = type, A = a, B = b });
+
+        for (int i = 0; i < roll.Holes.Count; i++)
+        {
+            var hole = roll.Holes[i];
+            double open = roll.TimeAt(hole.Start) + StrikeDelay;
+            double close = roll.TimeAt(hole.End) + StrikeDelay;
+
+            switch (WelteRoll.FunctionOf(hole.Track))
+            {
+                case WelteRoll.Function.Note:
+                    int key = WelteRoll.KeyOfTrack(hole.Track);
+                    int velocity = expressed != null ? expressed[i] : hole.Velocity;
+                    Add(open, SequencedEventType.NoteOn, key, Mathf.Clamp(velocity, 1, 127));
+                    Add(close, SequencedEventType.NoteOff, key, 0);
+                    break;
+                case WelteRoll.Function.SustainOn:
+                    Add(open, SequencedEventType.ControlChange, 64, 127);
+                    break;
+                case WelteRoll.Function.SustainOff:
+                    Add(open, SequencedEventType.ControlChange, 64, 0);
+                    break;
+                case WelteRoll.Function.SoftOn:
+                    Add(open, SequencedEventType.ControlChange, 67, 127);
+                    break;
+                case WelteRoll.Function.SoftOff:
+                    Add(open, SequencedEventType.ControlChange, 67, 0);
+                    break;
+            }
+        }
+
+        return result;
+    }
+
+    List<SequencedEvent> EventsFromMidi(MidiFile file)
+    {
         var tempoMap = file.GetTempoMap();
         var loaded = new List<SequencedEvent>();
 
@@ -99,10 +163,7 @@ public class MidiSequencer : MonoBehaviour
             }
         }
 
-        // Stable sort; at equal times release before striking so repeated notes re-trigger.
-        events = loaded.OrderBy(e => e.Time).ThenBy(e => e.Type == SequencedEventType.NoteOff ? 0 : 1).ToList();
-        Length = events.Count > 0 ? events[events.Count - 1].Time : 0;
-        stoppedTime = 0;
+        return loaded;
     }
 
     [ContextMenu("Play")]
